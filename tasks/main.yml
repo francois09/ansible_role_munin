@@ -14,25 +14,54 @@
   when:
     - munin__client_configure
 
-- name: Fast CGI process manager
-  apt:
-    name: spawn-fcgi
-    update_cache: yes
-    state: present
-  when:
-    - munin__install
-    - munin__webserver == 'nginx'
-    - munin__webserver_strategy == 'cgi'
-
-# Create fcgi services
-- name: Create fcgi systemd service files
-  template:
-    src: fcgi_service
-    dest: /etc/systemd/system/fcgi_{{ item }}.service
-  # notify: Restart fcgi_{{ item }} service
+# Former versions of this role ran the CGI scripts with spawn-fcgi
+- name: Look for former fcgi service files
+  stat:
+    path: /etc/systemd/system/fcgi_{{ item }}.service
   with_items:
     - graph
     - html
+  register: munin__former_fcgi
+  when:
+    - munin__install
+    - munin__configure
+    - munin__webserver == 'nginx'
+    - munin__webserver_strategy == 'cgi'
+
+- name: Stop former fcgi services
+  service:
+    name: fcgi_{{ item.item }}
+    state: stopped
+    enabled: no
+  with_items: "{{ munin__former_fcgi.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when:
+    - item.stat is defined
+    - item.stat.exists
+
+- name: Remove former fcgi service files
+  file:
+    path: /etc/systemd/system/fcgi_{{ item }}.service
+    state: absent
+  with_items:
+    - graph
+    - html
+  when:
+    - munin__install
+    - munin__configure
+    - munin__webserver == 'nginx'
+    - munin__webserver_strategy == 'cgi'
+
+# systemd listens on the sockets, and starts the CGI scripts when needed
+- name: Create CGI systemd unit files
+  template:
+    src: munin-cgi.{{ item.1 }}
+    dest: /etc/systemd/system/munin-cgi-{{ item.0 }}.{{ item.1 }}
+  register: munin__cgi_units
+  with_nested:
+    - [graph, html]
+    - [service, socket]
   when:
     - munin__install
     - munin__configure
@@ -55,22 +84,15 @@
   when:
     - munin__client_configure
 
-- name: Enable service
-  service:
-    name: fcgi_{{ item }}
-    enabled: "{% if munin__fcgi_enabled %}yes{% else %}no{% endif %}"
-  with_items:
-    - graph
-    - html
-  when:
-    - munin__install
-    - munin__configure
-    - munin__webserver == 'nginx'
-    - munin__webserver_strategy == 'cgi'
+- name: Reload systemd
+  systemd:
+    daemon_reload: yes
+  when: munin__cgi_units is changed
 
-- name: start service
+- name: Enable and start CGI sockets
   service:
-    name: fcgi_{{ item }}
+    name: munin-cgi-{{ item }}.socket
+    enabled: "{% if munin__fcgi_enabled %}yes{% else %}no{% endif %}"
     state: started
   with_items:
     - graph
