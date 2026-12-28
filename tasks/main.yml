@@ -14,60 +14,6 @@
   when:
     - munin__client_configure
 
-# Former versions of this role ran the CGI scripts with spawn-fcgi
-- name: Look for former fcgi service files
-  stat:
-    path: /etc/systemd/system/fcgi_{{ item }}.service
-  with_items:
-    - graph
-    - html
-  register: munin__former_fcgi
-  when:
-    - munin__install
-    - munin__configure
-    - munin__webserver == 'nginx'
-    - munin__webserver_strategy == 'cgi'
-
-- name: Stop former fcgi services
-  service:
-    name: fcgi_{{ item.item }}
-    state: stopped
-    enabled: no
-  with_items: "{{ munin__former_fcgi.results }}"
-  loop_control:
-    label: "{{ item.item }}"
-  when:
-    - item.stat is defined
-    - item.stat.exists
-
-- name: Remove former fcgi service files
-  file:
-    path: /etc/systemd/system/fcgi_{{ item }}.service
-    state: absent
-  with_items:
-    - graph
-    - html
-  when:
-    - munin__install
-    - munin__configure
-    - munin__webserver == 'nginx'
-    - munin__webserver_strategy == 'cgi'
-
-# systemd listens on the sockets, and starts the CGI scripts when needed
-- name: Create CGI systemd unit files
-  template:
-    src: munin-cgi.{{ item.1 }}
-    dest: /etc/systemd/system/munin-cgi-{{ item.0 }}.{{ item.1 }}
-  register: munin__cgi_units
-  with_nested:
-    - [graph, html]
-    - [service, socket]
-  when:
-    - munin__install
-    - munin__configure
-    - munin__webserver == 'nginx'
-    - munin__webserver_strategy == 'cgi'
-
 - name: Setup munin config file
   template:
     src: munin.conf
@@ -84,39 +30,73 @@
   when:
     - munin__client_configure
 
-- name: Reload systemd
-  systemd:
-    daemon_reload: yes
-  when: munin__cgi_units is changed
-
-- name: Enable and start CGI sockets
-  service:
-    name: munin-cgi-{{ item }}.socket
-    enabled: "{% if munin__fcgi_enabled %}yes{% else %}no{% endif %}"
-    state: started
-  with_items:
-    - graph
-    - html
+- name: Run the CGI scripts with systemd socket activation
   when:
     - munin__install
     - munin__configure
     - munin__webserver == 'nginx'
     - munin__webserver_strategy == 'cgi'
+  block:
+    # Former versions of this role ran the CGI scripts with spawn-fcgi
+    - name: Look for former fcgi service files
+      stat:
+        path: /etc/systemd/system/fcgi_{{ item }}.service
+      with_items:
+        - graph
+        - html
+      register: munin__former_fcgi
 
-# The daily cleanup of /etc/cron.d/munin runs as www-data: new subdirectories
-# must belong to that group (setgid), and be writable by it (UMask of the units)
-- name: Set CGI temporary directory permissions
-  file:
-    path: /var/lib/munin/cgi-tmp
-    state: directory
-    owner: munin
-    group: www-data
-    mode: "2775"
-  when:
-    - munin__install
-    - munin__configure
-    - munin__webserver == 'nginx'
-    - munin__webserver_strategy == 'cgi'
+    - name: Stop former fcgi services
+      service:
+        name: fcgi_{{ item.item }}
+        state: stopped
+        enabled: no
+      with_items: "{{ munin__former_fcgi.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: item.stat.exists
+
+    - name: Remove former fcgi service files
+      file:
+        path: /etc/systemd/system/fcgi_{{ item }}.service
+        state: absent
+      with_items:
+        - graph
+        - html
+
+    # systemd listens on the sockets, and starts the CGI scripts when needed
+    - name: Create CGI systemd unit files
+      template:
+        src: munin-cgi.{{ item.1 }}
+        dest: /etc/systemd/system/munin-cgi-{{ item.0 }}.{{ item.1 }}
+      register: munin__cgi_units
+      with_nested:
+        - [graph, html]
+        - [service, socket]
+
+    - name: Reload systemd
+      systemd:
+        daemon_reload: yes
+      when: munin__cgi_units is changed
+
+    - name: Enable and start CGI sockets
+      service:
+        name: munin-cgi-{{ item }}.socket
+        enabled: "{% if munin__fcgi_enabled %}yes{% else %}no{% endif %}"
+        state: started
+      with_items:
+        - graph
+        - html
+
+    # The daily cleanup of /etc/cron.d/munin runs as www-data: new subdirectories
+    # must belong to that group (setgid), and be writable by it (UMask of the units)
+    - name: Set CGI temporary directory permissions
+      file:
+        path: /var/lib/munin/cgi-tmp
+        state: directory
+        owner: munin
+        group: www-data
+        mode: "2775"
 
 - name: Change logfile ownership
   file:
