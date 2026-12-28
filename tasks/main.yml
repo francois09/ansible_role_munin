@@ -103,6 +103,21 @@
     - munin__webserver == 'nginx'
     - munin__webserver_strategy == 'cgi'
 
+# The daily cleanup of /etc/cron.d/munin runs as www-data: new subdirectories
+# must belong to that group (setgid), and be writable by it (UMask of the units)
+- name: Set CGI temporary directory permissions
+  file:
+    path: /var/lib/munin/cgi-tmp
+    state: directory
+    owner: munin
+    group: www-data
+    mode: "2775"
+  when:
+    - munin__install
+    - munin__configure
+    - munin__webserver == 'nginx'
+    - munin__webserver_strategy == 'cgi'
+
 - name: Change logfile ownership
   file:
     path: /var/log/munin/munin-cgi-{{ item }}.log

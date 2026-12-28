@@ -10,6 +10,8 @@ Restart=on-failure
 RestartSec=5
 User=munin
 Group=munin
+# Lets www-data, the group of cgi-tmp, delete old graphs (/etc/cron.d/munin)
+UMask=0002
 ExecStart=/usr/lib/munin/cgi/munin-cgi-{{ item.0 }}
 StandardInput=socket
 StandardOutput=inherit
