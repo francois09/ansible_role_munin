@@ -1,0 +1,18 @@
+# Based on Debian's /usr/share/doc/munin/examples/systemd-fastcgi/.
+[Unit]
+Description=Munin FastCGI {{ item.0 }}
+Requires=munin-cgi-{{ item.0 }}.socket
+# The scripts exit until munin-update has run once: retry until it has
+StartLimitIntervalSec=0
+
+[Service]
+Restart=on-failure
+RestartSec=5
+User=munin
+Group=munin
+# Lets www-data, the group of cgi-tmp, delete old graphs (/etc/cron.d/munin)
+UMask=0002
+ExecStart=/usr/lib/munin/cgi/munin-cgi-{{ item.0 }}
+StandardInput=socket
+StandardOutput=inherit
+StandardError=journal

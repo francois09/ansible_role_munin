@@ -1,7 +1,7 @@
 MUNIN Ansible role
 ==================
 
-Role to manage MUNIN. Works fine on `cron` strategy and nginx, some issues with `cgi` strategy, and no other http server configured for now.
+Role to manage MUNIN. Works fine on `cron` strategy and nginx. The `cgi` strategy runs the CGI scripts through systemd socket activation. No other http server configured for now.
 
 Requirements
 ------------

@@ -1,0 +1,11 @@
+[Unit]
+Description=Munin FastCGI {{ item.0 }} socket
+
+[Socket]
+ListenStream=/run/munin/fastcgi-{{ item.0 }}.sock
+SocketUser=www-data
+SocketGroup=www-data
+SocketMode=0660
+
+[Install]
+WantedBy=sockets.target
